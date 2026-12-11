@@ -6,7 +6,7 @@
  *
  * 运算一律走 utils/decimal.js，避免浮点误差直接暴露给用户。
  */
-import { getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
+import { computed, getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
 import {
   MAX_SIGNIFICANT,
   add,
@@ -122,6 +122,11 @@ export function useCalculator() {
   const activeKeyId = ref(null)
   /** 闪现复位定时器句柄（内部使用）。 */
   let flashTimer = null
+
+  /** 内存寄存器值，null 表示未存储。 */
+  const memory = ref(null)
+  /** 是否已存值：供 MC/MR 启用与高亮，以及禁用态样式。 */
+  const hasMemory = computed(() => memory.value !== null)
 
   /**
    * 全量复位内部状态与显示（C 键语义，同时用于错误态下的自动复位）。
@@ -469,6 +474,64 @@ export function useCalculator() {
     lastOperand = null
   }
 
+  // ---- 内存寄存器操作（memory 不参与 resetAll，C/CE 不清内存，只有 MC 清）----
+
+  /**
+   * MC：清空内存寄存器。
+   *
+   * @return {void}
+   */
+  function memoryClear() {
+    if (error.value) return
+    memory.value = null
+  }
+
+  /**
+   * MS：把当前显示值存入内存。
+   *
+   * @return {void}
+   */
+  function memoryStore() {
+    if (error.value) return
+    memory.value = trimFloatError(Number(value.value))
+  }
+
+  /**
+   * M+：内存 += 当前显示值；空内存时等价于 MS。
+   *
+   * @return {void}
+   */
+  function memoryAdd() {
+    if (error.value) return
+    const current = Number(value.value)
+    memory.value = memory.value === null ? trimFloatError(current) : add(memory.value, current)
+  }
+
+  /**
+   * M−：内存 -= 当前显示值；空内存时记为负值。
+   *
+   * @return {void}
+   */
+  function memorySubtract() {
+    if (error.value) return
+    const current = Number(value.value)
+    memory.value =
+      memory.value === null ? trimFloatError(-current) : subtract(memory.value, current)
+  }
+
+  /**
+   * MR：把内存值作为一次新的数值输入填入显示区。
+   *
+   * @return {void}
+   */
+  function memoryRecall() {
+    if (error.value || memory.value === null) return
+    value.value = formatResult(memory.value)
+    waitingForOperand = false
+    // 与「输入一个数字」语义一致：无挂起运算符时清空历史算式，有则保留（如 '12 +'）
+    if (pendingOperator === null) expression.value = ''
+  }
+
   /**
    * 唯一事件入口：按 keyId 分发到对应处理函数。
    *
@@ -514,6 +577,21 @@ export function useCalculator() {
       case 'negate':
         toggleSign()
         return
+      case 'memoryClear':
+        memoryClear()
+        return
+      case 'memoryRecall':
+        memoryRecall()
+        return
+      case 'memoryAdd':
+        memoryAdd()
+        return
+      case 'memorySubtract':
+        memorySubtract()
+        return
+      case 'memoryStore':
+        memoryStore()
+        return
       default:
         return
     }
@@ -556,5 +634,5 @@ export function useCalculator() {
     })
   }
 
-  return { expression, value, error, press, activeKeyId }
+  return { expression, value, error, press, activeKeyId, memory, hasMemory }
 }

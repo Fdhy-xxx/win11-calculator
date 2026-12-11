@@ -11,7 +11,7 @@ import CalcMemoryBar from './CalcMemoryBar.vue'
  * expression / value / error 单向流入显示屏，press 接收键盘区上抛的 keyId，
  * activeKeyId 供键盘敲击时的按下闪现使用。
  */
-const { expression, value, error, press, activeKeyId } = useCalculator()
+const { expression, value, error, press, activeKeyId, hasMemory } = useCalculator()
 </script>
 
 <template>
@@ -33,7 +33,7 @@ const { expression, value, error, press, activeKeyId } = useCalculator()
       <span class="calculator__title">标准</span>
     </header>
     <CalcDisplay :expression="expression" :value="value" :error="error" />
-    <CalcMemoryBar />
+    <CalcMemoryBar :has-memory="hasMemory" @press="press" />
     <CalcKeypad :active-key-id="activeKeyId" @press="press" />
   </div>
 </template>

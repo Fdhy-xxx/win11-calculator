@@ -1,15 +1,26 @@
 <script setup>
 /**
- * 内存键行（样式阶段）：仅还原 Win11 视觉与禁用态。
- * 内存功能（MC / MR / M+ / M− / MS）不在本期范围，因此全部按钮 disabled，
- * 既不派发事件、也不参与键盘映射。
+ * 内存键行：MC / MR / M+ / M− / MS。
+ *
+ * 只负责派发 keyId，内存读写逻辑全部在 composables/useCalculator.js。
+ * MC / MR 需要已有存储值才可用（requiresMemory），M+ / M− / MS 始终可用。
  */
+defineProps({
+  /** 内存寄存器是否已有值，用于启用与高亮 MC/MR。 */
+  hasMemory: {
+    type: Boolean,
+    default: false,
+  },
+})
+
+const emit = defineEmits(['press'])
+
 const MEMORY_KEYS = [
-  { id: 'memoryClear', label: 'MC' },
-  { id: 'memoryRecall', label: 'MR' },
-  { id: 'memoryAdd', label: 'M+' },
-  { id: 'memorySubtract', label: 'M−' },
-  { id: 'memoryStore', label: 'MS' },
+  { id: 'memoryClear', label: 'MC', ariaLabel: 'MC 清除内存', requiresMemory: true },
+  { id: 'memoryRecall', label: 'MR', ariaLabel: 'MR 读取内存', requiresMemory: true },
+  { id: 'memoryAdd', label: 'M+', ariaLabel: 'M+ 内存加', requiresMemory: false },
+  { id: 'memorySubtract', label: 'M−', ariaLabel: 'M− 内存减', requiresMemory: false },
+  { id: 'memoryStore', label: 'MS', ariaLabel: 'MS 存入内存', requiresMemory: false },
 ]
 </script>
 
@@ -20,8 +31,10 @@ const MEMORY_KEYS = [
       :key="key.id"
       type="button"
       class="memory-key"
-      disabled
-      :aria-label="`内存 ${key.label}（暂未实现）`"
+      :class="{ 'memory-key--active': key.requiresMemory && hasMemory }"
+      :disabled="key.requiresMemory && !hasMemory"
+      :aria-label="key.ariaLabel"
+      @click="emit('press', key.id)"
     >
       {{ key.label }}
     </button>
@@ -59,7 +72,27 @@ const MEMORY_KEYS = [
   cursor: default;
 }
 
-.memory-key:hover {
-  background: transparent;
+/* 可点击时文字回到正常深色（有存储值的 MC/MR 由 --active 覆盖为强调蓝） */
+.memory-key:not(:disabled) {
+  cursor: pointer;
+}
+
+.memory-key:not(:disabled):not(.memory-key--active) {
+  color: var(--calc-text);
+}
+
+.memory-key:not(:disabled):hover {
+  background: var(--calc-key-hover);
+}
+
+.memory-key:not(:disabled):active {
+  background: var(--calc-key-active);
+  transform: scale(0.97);
+}
+
+/* 已有存储值：MC/MR 用强调蓝 + 加粗提示可读内存 */
+.memory-key--active {
+  color: var(--calc-accent);
+  font-weight: 600;
 }
 </style>
