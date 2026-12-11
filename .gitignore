@@ -1,0 +1,34 @@
+# 依赖与构建产物
+node_modules
+dist
+.vite
+
+# 本地环境变量
+*.local
+.env
+.env.*
+!.env.example
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.idea
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# 日志
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 参考物料（不纳入版本管理）
+*.zip
+Node2*/
+
+# 本地工作区数据（AI 协作记录/记忆，不进仓库）
+.workbuddy/
