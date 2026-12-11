@@ -2,7 +2,7 @@
  * 计算器核心状态机（Composable）。
  *
  * 视图层只负责渲染与事件绑定，所有状态与运算逻辑集中在此。
- * 对外只暴露 4 个契约项：expression / value / error / press。
+ * 对外契约项：expression / currentValue / error / press / activeKeyId / memory / hasMemory。
  *
  * 运算一律走 utils/decimal.js，避免浮点误差直接暴露给用户。
  */
@@ -86,14 +86,14 @@ function calculate(operator, left, right) {
 /**
  * 创建计算器状态机。
  *
- * @return {{expression: import('vue').Ref<string>, value: import('vue').Ref<string>, error: import('vue').Ref<string>, press: (keyId: string) => void}}
- *     只包含 4 个契约项，内部状态不外泄
+ * @return {{expression: import('vue').Ref<string>, currentValue: import('vue').Ref<string>, error: import('vue').Ref<string>, press: (keyId: string) => void}}
+ *     契约项与内部状态严格分离，内部状态不外泄
  */
 export function useCalculator() {
   /** 顶部历史表达式，如 '12 +'、'12 + 3 ='、''。 */
   const expression = ref('')
-  /** 底部主数值字符串，如 '0'、'12.5'。 */
-  const value = ref('0')
+  /** 底部当前显示值，如 '0'、'12.5'。 */
+  const currentValue = ref('0')
   /** 错误文案，非空即错误态。 */
   const error = ref('')
 
@@ -109,11 +109,11 @@ export function useCalculator() {
   /** 上一次结算使用的右操作数，供连续等号复用。 */
   let lastOperand = null
   /**
-   * 当前 value 是否由「单目运算 / 百分比」在挂起运算符下生成。
+   * 当前 currentValue 是否由「单目运算 / 百分比」在挂起运算符下生成。
    *
    * 用于区分两种 waitingForOperand === true 的形态：
    * - `5 + =`：用户没输入新操作数，等号应复用 firstOperand（5 + 5）
-   * - `12 + x² =`：单目已产出 144 作为右操作数，等号应使用 value（12 + 144）
+   * - `12 + x² =`：单目已产出 144 作为右操作数，等号应使用 currentValue（12 + 144）
    * 两者都要求「下一个数字键替换显示」，所以 waitingForOperand 仍置 true。
    */
   let operandFromUnary = false
@@ -135,7 +135,7 @@ export function useCalculator() {
    */
   function resetAll() {
     expression.value = ''
-    value.value = '0'
+    currentValue.value = '0'
     error.value = ''
     firstOperand = null
     pendingOperator = null
@@ -153,7 +153,7 @@ export function useCalculator() {
    */
   function enterErrorState(message) {
     error.value = message
-    value.value = message
+    currentValue.value = message
     firstOperand = null
     pendingOperator = null
     lastOperator = null
@@ -171,32 +171,32 @@ export function useCalculator() {
   function inputDigit(digit) {
     if (error.value) resetAll()
 
-    // 一旦落笔输入数字，value 就重新变回「用户手打的普通操作数」
+    // 一旦落笔输入数字，currentValue 就重新变回「用户手打的普通操作数」
     operandFromUnary = false
 
     if (waitingForOperand) {
       // 结算完毕或错误复位后开始全新输入，历史表达式应清空；
       // 但刚按完运算符时 pendingOperator 不为 null（如 '12 +' 后按 5），必须保留上下文
       if (pendingOperator === null) expression.value = ''
-      value.value = digit
+      currentValue.value = digit
       waitingForOperand = false
       return
     }
 
-    if (value.value === '0') {
-      value.value = digit
+    if (currentValue.value === '0') {
+      currentValue.value = digit
       return
     }
 
     // 负数零（如 '-0'）后追加数字时保留负号
-    if (value.value === '-0') {
-      value.value = `-${digit}`
+    if (currentValue.value === '-0') {
+      currentValue.value = `-${digit}`
       return
     }
 
-    if (countSignificantDigits(value.value) >= MAX_SIGNIFICANT) return
+    if (countSignificantDigits(currentValue.value) >= MAX_SIGNIFICANT) return
 
-    value.value += digit
+    currentValue.value += digit
   }
 
   /**
@@ -213,14 +213,14 @@ export function useCalculator() {
     if (waitingForOperand) {
       // 与 inputDigit 同款语义：仅在无挂起运算符（即结算完毕/错误复位）时清空历史
       if (pendingOperator === null) expression.value = ''
-      value.value = '0.'
+      currentValue.value = '0.'
       waitingForOperand = false
       return
     }
 
-    if (value.value.includes('.')) return
+    if (currentValue.value.includes('.')) return
 
-    value.value += '.'
+    currentValue.value += '.'
   }
 
   /**
@@ -231,13 +231,13 @@ export function useCalculator() {
   function backspace() {
     if (error.value) return
 
-    const next = value.value.slice(0, -1)
+    const next = currentValue.value.slice(0, -1)
     if (next === '' || next === '-' || next === '-0') {
-      value.value = '0'
+      currentValue.value = '0'
       return
     }
 
-    value.value = next
+    currentValue.value = next
   }
 
   /**
@@ -246,7 +246,7 @@ export function useCalculator() {
    * @return {void}
    */
   function clearEntry() {
-    value.value = '0'
+    currentValue.value = '0'
     waitingForOperand = false
     error.value = ''
     operandFromUnary = false
@@ -272,8 +272,8 @@ export function useCalculator() {
 
     const symbol = OPERATOR_SYMBOLS[operatorId]
 
-    // 连续按运算符：只替换符号，不重复结算，value 保持不变
-    // 若 value 已由单目运算产出（如 12 + x²），它是一个真实右操作数，此时应结算而非替换
+    // 连续按运算符：只替换符号，不重复结算，currentValue 保持不变
+    // 若 currentValue 已由单目运算产出（如 12 + x²），它是一个真实右操作数，此时应结算而非替换
     if (pendingOperator !== null && waitingForOperand && !operandFromUnary) {
       pendingOperator = operatorId
       expression.value = `${formatResult(firstOperand)} ${symbol}`
@@ -284,7 +284,7 @@ export function useCalculator() {
 
     if (pendingOperator !== null) {
       // 链式运算：先结算挂起的那一步，例如 1 + 2 + → 按下第二个 + 时先得 3
-      const right = Number(value.value)
+      const right = Number(currentValue.value)
       const result = calculate(pendingOperator, firstOperand, right)
       if (!Number.isFinite(result)) {
         // 结算失败也要先把算式补全再进错误态，否则历史表达式会停在 '2 ÷'
@@ -292,10 +292,10 @@ export function useCalculator() {
         enterErrorState(DIVIDE_BY_ZERO_MESSAGE)
         return
       }
-      value.value = formatResult(result)
+      currentValue.value = formatResult(result)
       left = result
     } else {
-      left = Number(value.value)
+      left = Number(currentValue.value)
     }
 
     firstOperand = left
@@ -323,11 +323,11 @@ export function useCalculator() {
       left = firstOperand
       // 刚按完运算符就按等号 → 右操作数取左操作数（5 + = → 10）；
       // 但若显示值已由单目运算/百分比产出（12 + x² =），它是真实右操作数（12 + 144）
-      right = waitingForOperand && !operandFromUnary ? firstOperand : Number(value.value)
+      right = waitingForOperand && !operandFromUnary ? firstOperand : Number(currentValue.value)
     } else if (lastOperator !== null) {
       // 连续等号：以当前显示值作为左操作数，重复上一次运算
       operator = lastOperator
-      left = Number(value.value)
+      left = Number(currentValue.value)
       right = lastOperand
     } else {
       return
@@ -343,7 +343,7 @@ export function useCalculator() {
       return
     }
 
-    value.value = formatResult(result)
+    currentValue.value = formatResult(result)
 
     firstOperand = null
     pendingOperator = null
@@ -364,13 +364,13 @@ export function useCalculator() {
    * @return {void}
    */
   function commitUnaryResult(result, unaryText) {
-    value.value = formatResult(result)
+    currentValue.value = formatResult(result)
     expression.value =
       pendingOperator === null
         ? unaryText
         : `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${unaryText}`
     waitingForOperand = true
-    // 有挂起运算符时，这个 value 就是下一步结算的右操作数
+    // 有挂起运算符时，这个 currentValue 就是下一步结算的右操作数
     operandFromUnary = pendingOperator !== null
     lastOperator = null
     lastOperand = null
@@ -385,7 +385,7 @@ export function useCalculator() {
   function applyUnary(kind) {
     if (error.value) return
 
-    const current = Number(value.value)
+    const current = Number(currentValue.value)
     const currentText = formatResult(current)
 
     if (kind === 'reciprocal') {
@@ -431,15 +431,15 @@ export function useCalculator() {
 
     if (pendingOperator !== null && waitingForOperand) {
       firstOperand = firstOperand === 0 ? 0 : -firstOperand
-      value.value = formatResult(firstOperand)
+      currentValue.value = formatResult(firstOperand)
       expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]}`
       return
     }
 
     // '0' / '0.' / '0.0' 这类零值取反无意义，保持原样
-    if (Number(value.value) === 0) return
+    if (Number(currentValue.value) === 0) return
 
-    value.value = value.value.startsWith('-') ? value.value.slice(1) : `-${value.value}`
+    currentValue.value = currentValue.value.startsWith('-') ? currentValue.value.slice(1) : `-${currentValue.value}`
   }
 
   /**
@@ -454,17 +454,17 @@ export function useCalculator() {
   function applyPercent() {
     if (error.value) return
 
-    const current = Number(value.value)
+    const current = Number(currentValue.value)
     const currentText = formatResult(current)
 
     if (pendingOperator === null) {
-      value.value = formatResult(divide(current, 100))
+      currentValue.value = formatResult(divide(current, 100))
       expression.value = `${currentText}%`
     } else if (pendingOperator === 'add' || pendingOperator === 'subtract') {
-      value.value = formatResult(divide(multiply(firstOperand, current), 100))
+      currentValue.value = formatResult(divide(multiply(firstOperand, current), 100))
       expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${currentText}%`
     } else {
-      value.value = formatResult(divide(current, 100))
+      currentValue.value = formatResult(divide(current, 100))
       expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${currentText}%`
     }
 
@@ -493,7 +493,7 @@ export function useCalculator() {
    */
   function memoryStore() {
     if (error.value) return
-    memory.value = trimFloatError(Number(value.value))
+    memory.value = trimFloatError(Number(currentValue.value))
   }
 
   /**
@@ -503,7 +503,7 @@ export function useCalculator() {
    */
   function memoryAdd() {
     if (error.value) return
-    const current = Number(value.value)
+    const current = Number(currentValue.value)
     memory.value = memory.value === null ? trimFloatError(current) : add(memory.value, current)
   }
 
@@ -514,7 +514,7 @@ export function useCalculator() {
    */
   function memorySubtract() {
     if (error.value) return
-    const current = Number(value.value)
+    const current = Number(currentValue.value)
     memory.value =
       memory.value === null ? trimFloatError(-current) : subtract(memory.value, current)
   }
@@ -526,7 +526,7 @@ export function useCalculator() {
    */
   function memoryRecall() {
     if (error.value || memory.value === null) return
-    value.value = formatResult(memory.value)
+    currentValue.value = formatResult(memory.value)
     waitingForOperand = false
     // 与「输入一个数字」语义一致：无挂起运算符时清空历史算式，有则保留（如 '12 +'）
     if (pendingOperator === null) expression.value = ''
@@ -634,5 +634,5 @@ export function useCalculator() {
     })
   }
 
-  return { expression, value, error, press, activeKeyId, memory, hasMemory }
+  return { expression, currentValue, error, press, activeKeyId, memory, hasMemory }
 }

@@ -54,7 +54,7 @@
 
 **落地产物**
 
-- `src/composables/useCalculator.js`：唯一入口 `press(keyId)`，对外暴露 `{ expression, value, error, press }`
+- `src/composables/useCalculator.js`：唯一入口 `press(keyId)`，对外暴露 `{ expression, currentValue, error, press }`（后续阶段扩展为 7 项：再加 `activeKeyId` / `memory` / `hasMemory`）
 - 数字拼接：前导零替换（`0` 后按 `5` → `5`，按 `0` 仍是 `0`），有效位数上限 16 位
 - 小数点：已存在则忽略；`waitingForOperand` 状态下按 `.` 得 `0.`
 - `C` 全清 / `CE` 只清当前输入但保留挂起的运算 / `⌫` 退格，删空或只剩负号归 `0`
@@ -63,7 +63,7 @@
 
 **对应提交**：`24da538`
 
-**与指令的偏差**：你写的是 `currentValue`，实现命名为 `value`。功能等价，改名需同步改 4 个组件且零功能收益，故保留 `value`（如需严格对齐命名可随时改）。
+**命名对齐**：实现初期该状态命名为 `value`，交付前按规格统一改名为 `currentValue`（涉及 `useCalculator.js` 内部引用与 `Calculator.vue` 的绑定，共 50 行同名替换，253 条断言回归通过）。
 
 ---
 

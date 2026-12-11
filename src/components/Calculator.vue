@@ -8,10 +8,10 @@ import CalcMemoryBar from './CalcMemoryBar.vue'
  * 计算器整体容器。
  *
  * 负责区块的纵向排布，并把 useCalculator 暴露的契约项接到视图上：
- * expression / value / error 单向流入显示屏，press 接收键盘区上抛的 keyId，
+ * expression / currentValue / error 单向流入显示屏，press 接收键盘区上抛的 keyId，
  * activeKeyId 供键盘敲击时的按下闪现使用。
  */
-const { expression, value, error, press, activeKeyId, hasMemory } = useCalculator()
+const { expression, currentValue, error, press, activeKeyId, hasMemory } = useCalculator()
 </script>
 
 <template>
@@ -32,7 +32,7 @@ const { expression, value, error, press, activeKeyId, hasMemory } = useCalculato
       </span>
       <span class="calculator__title">标准</span>
     </header>
-    <CalcDisplay :expression="expression" :value="value" :error="error" />
+    <CalcDisplay :expression="expression" :value="currentValue" :error="error" />
     <CalcMemoryBar :has-memory="hasMemory" @press="press" />
     <CalcKeypad :active-key-id="activeKeyId" @press="press" />
   </div>
