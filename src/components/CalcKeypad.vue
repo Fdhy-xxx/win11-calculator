@@ -59,13 +59,14 @@ const emit = defineEmits(['press'])
 </template>
 
 <style scoped>
-/* 4 列 × 6 行等宽等高网格，标准模式下等号不跨格 */
+/* 4 列 × 6 行等宽等高网格，占满卡片剩余高度；min-height:0 允许其被压缩 */
 .keypad {
+  flex: 1 1 auto;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   grid-template-rows: repeat(6, 1fr);
-  gap: 4px;
-  padding: 4px;
-  border: 1px solid #999;
+  gap: 3px;
+  padding: 0 6px 6px;
+  min-height: 0;
 }
 </style>

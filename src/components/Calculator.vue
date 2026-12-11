@@ -15,6 +15,19 @@ const { expression, value, error, press } = useCalculator()
 <template>
   <div class="calculator">
     <header class="calculator__titlebar">
+      <span class="calculator__menu" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          width="16"
+          height="16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+        >
+          <path d="M3 6h18M3 12h18M3 18h18" />
+        </svg>
+      </span>
       <span class="calculator__title">标准</span>
     </header>
     <CalcDisplay :expression="expression" :value="value" :error="error" />
@@ -23,22 +36,39 @@ const { expression, value, error, press } = useCalculator()
 </template>
 
 <style scoped>
+/* 悬浮卡片外壳：固定 320×500，小视口时按视口收缩，绝不倍内容撑开 */
 .calculator {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   width: 320px;
-  padding: 8px;
-  border: 1px solid #999;
+  max-width: calc(100vw - 32px);
+  height: 500px;
+  max-height: calc(100vh - 48px);
+  background: var(--calc-bg);
+  border-radius: var(--calc-radius-card);
+  box-shadow: var(--calc-shadow);
+  overflow: hidden;
 }
 
+/* Win11 标题栏：与卡片同底，不加底色与分隔线 */
 .calculator__titlebar {
-  border: 1px solid #999;
-  padding: 6px 12px;
+  height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+}
+
+.calculator__menu {
+  display: inline-flex;
+  align-items: center;
+  color: var(--calc-text-secondary);
 }
 
 .calculator__title {
-  font-size: 14px;
-  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--calc-text);
 }
 </style>

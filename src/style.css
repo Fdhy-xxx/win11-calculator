@@ -1,4 +1,33 @@
-/* 最小重置样式：仅保证跨浏览器基础盒模型一致，不含任何模板演示样式 */
+/* 设计令牌：全项目颜色的唯一来源，组件内一律只引用变量 */
+:root {
+  /* 表面 */
+  --calc-page-bg: #eef0f4;
+  --calc-bg: #f3f3f3;
+  --calc-surface: #ffffff;
+  --calc-surface-alt: #f9f9f9;
+  --calc-accent: #0067c0;
+  --calc-accent-hover: #005a9e;
+  /* 悬停态 */
+  --calc-hover-surface: #f2f2f2;
+  --calc-hover-surface-alt: #efefef;
+  /* 文字 */
+  --calc-text: #1b1b1b;
+  --calc-text-secondary: #5c5c5c;
+  --calc-text-on-accent: #ffffff;
+  --calc-error: #c42b1c;
+  /* 描边与圆角 */
+  --calc-border: #e8e8e8;
+  --calc-radius-card: 8px;
+  --calc-radius-key: 4px;
+  /* 微阴影：近距锐利 + 远距扩散两层 */
+  --calc-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.12);
+  --calc-shadow-key: 0 1px 1px rgba(0, 0, 0, 0.04);
+  /* 字体栈：Segoe UI 优先，中文回退微软雅黑 */
+  --calc-font: 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui,
+    -apple-system, sans-serif;
+}
+
+/* 基础重置 */
 *,
 *::before,
 *::after {
@@ -9,7 +38,10 @@
 
 body {
   min-height: 100vh;
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--calc-page-bg);
+  font-family: var(--calc-font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 button {
