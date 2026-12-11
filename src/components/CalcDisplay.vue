@@ -1,12 +1,12 @@
 <script setup>
 /**
- * 显示屏组件（布局阶段）。
+ * 显示屏组件。
  *
  * 纯展示组件：只接收父级传入的字符串，不做任何格式化、计算或状态管理。
- * 计算逻辑由后续「逻辑阶段」的 composables/useCalculator.js 提供。
+ * 计算逻辑集中在 composables/useCalculator.js。
  */
 defineProps({
-  /** 顶部历史表达式文本（如 "12 + "），为空时占位高度保持稳定。 */
+  /** 顶部历史表达式文本（如 "12 +"），为空时占位高度保持稳定。 */
   expression: {
     type: String,
     default: '',
@@ -16,13 +16,25 @@ defineProps({
     type: String,
     default: '0',
   },
+  /** 错误文案，非空时主显示区改为展示该文案。 */
+  error: {
+    type: String,
+    default: '',
+  },
 })
 </script>
 
 <template>
   <section class="display">
     <div class="display__expression" aria-label="history expression">{{ expression }}</div>
-    <div class="display__value" aria-label="result">{{ value }}</div>
+    <div
+      class="display__value"
+      :class="{ 'display__value--error': Boolean(error) }"
+      aria-label="result"
+      aria-live="polite"
+    >
+      {{ error || value }}
+    </div>
   </section>
 </template>
 

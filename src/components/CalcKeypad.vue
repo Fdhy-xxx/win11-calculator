@@ -2,10 +2,10 @@
 import CalcButton from './CalcButton.vue'
 
 /**
- * 标准模式键盘区（布局阶段）：4 列 × 6 行共 24 键。
+ * 标准模式键盘区：4 列 × 6 行共 24 键。
  *
  * KEYS 是界面结构描述数据（谁在第几位、叫什么、什么分组），
- * 不含任何运算/状态逻辑；按键行为由后续「逻辑阶段」接管。
+ * 不含任何运算/状态逻辑；按键行为统一下抛给 Calculator 转交 useCalculator。
  */
 const KEYS = [
   // 第 1 行：功能键
@@ -39,6 +39,9 @@ const KEYS = [
   { id: 'decimal', label: '.', variant: 'number', ariaLabel: '小数点' },
   { id: 'equals', label: '=', variant: 'equals', ariaLabel: '等于' },
 ]
+
+/** 把按键的 keyId 继续上抛，键盘区自身不处理任何业务。 */
+const emit = defineEmits(['press'])
 </script>
 
 <template>
@@ -46,9 +49,11 @@ const KEYS = [
     <CalcButton
       v-for="key in KEYS"
       :key="key.id"
+      :key-id="key.id"
       :label="key.label"
       :variant="key.variant"
       :aria-label="key.ariaLabel"
+      @press="emit('press', key.id)"
     />
   </div>
 </template>

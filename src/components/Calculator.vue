@@ -1,13 +1,15 @@
 <script setup>
+import { useCalculator } from '../composables/useCalculator.js'
 import CalcDisplay from './CalcDisplay.vue'
 import CalcKeypad from './CalcKeypad.vue'
 
 /**
- * 计算器整体容器（布局阶段）。
+ * 计算器整体容器。
  *
- * 仅负责三块区域的纵向排布：标题栏占位 + 显示屏 + 键盘区。
- * 显示数据当前为静态默认值，后续逻辑阶段接入 useCalculator 后再动态注入。
+ * 负责三块区域的纵向排布，并把 useCalculator 暴露的 4 个契约项接到视图上：
+ * expression / value / error 单向流入显示屏，press 接收键盘区上抛的 keyId。
  */
+const { expression, value, error, press } = useCalculator()
 </script>
 
 <template>
@@ -15,8 +17,8 @@ import CalcKeypad from './CalcKeypad.vue'
     <header class="calculator__titlebar">
       <span class="calculator__title">标准</span>
     </header>
-    <CalcDisplay expression="" value="0" />
-    <CalcKeypad />
+    <CalcDisplay :expression="expression" :value="value" :error="error" />
+    <CalcKeypad @press="press" />
   </div>
 </template>
 
