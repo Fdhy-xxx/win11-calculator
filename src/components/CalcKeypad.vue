@@ -1,6 +1,14 @@
 <script setup>
 import CalcButton from './CalcButton.vue'
 
+defineProps({
+  /** 物理键盘刚触发的按键 id，用于让对应键帽闪现按下态。 */
+  activeKeyId: {
+    type: String,
+    default: null,
+  },
+})
+
 /**
  * 标准模式键盘区：4 列 × 6 行共 24 键。
  *
@@ -53,6 +61,7 @@ const emit = defineEmits(['press'])
       :label="key.label"
       :variant="key.variant"
       :aria-label="key.ariaLabel"
+      :is-pressed="activeKeyId === key.id"
       @press="emit('press', key.id)"
     />
   </div>

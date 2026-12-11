@@ -7,13 +7,15 @@
   --calc-surface-alt: #f9f9f9;
   --calc-accent: #0067c0;
   --calc-accent-hover: #005a9e;
-  /* 悬停态 */
-  --calc-hover-surface: #f2f2f2;
-  --calc-hover-surface-alt: #efefef;
+  /* 悬停 / 按下 / 闪现（按下与键盘闪现共用同一组视觉，故只保留一份语义） */
+  --calc-key-hover: #ededed;
+  --calc-key-hover-alt: #f0f0f0;
+  --calc-key-active: #dcdcdc;
   /* 文字 */
   --calc-text: #1b1b1b;
   --calc-text-secondary: #5c5c5c;
   --calc-text-on-accent: #ffffff;
+  --calc-text-disabled: #a6a6a6;
   --calc-error: #c42b1c;
   /* 描边与圆角 */
   --calc-border: #e8e8e8;

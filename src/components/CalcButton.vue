@@ -21,6 +21,14 @@ defineProps({
     type: String,
     default: '',
   },
+  /**
+   * 是否处于「键盘敲击闪现」态。
+   * 命名避开 active，以免与 CSS 原生 :active 语义混淆。
+   */
+  isPressed: {
+    type: Boolean,
+    default: false,
+  },
 })
 
 /** 点击时把 keyId 上抛，事件绑定是逻辑阶段才引入的职责。 */
@@ -31,6 +39,7 @@ const emit = defineEmits(['press'])
   <button
     type="button"
     class="key"
+    :class="{ 'key--pressed': isPressed }"
     :data-variant="variant"
     :aria-label="ariaLabel || label"
     @click="emit('press', keyId)"
@@ -70,8 +79,9 @@ const emit = defineEmits(['press'])
   background: var(--calc-surface-alt);
   box-shadow: var(--calc-shadow-key);
   transition:
-    background-color 0.12s ease,
-    transform 0.06s ease;
+    background-color 0.15s ease,
+    transform 0.1s ease,
+    color 0.15s ease;
   user-select: none;
   min-height: 0;
   overflow: hidden;
@@ -100,28 +110,61 @@ const emit = defineEmits(['press'])
   font-weight: 600;
 }
 
-.key[data-variant='number']:hover:not(:disabled) {
-  background: var(--calc-hover-surface);
+/*
+ * 悬停：按下 / 闪现期间一律不生效，
+ * 用 :not(:active):not(.key--pressed) 把优先级让给下方的按下态，
+ * 避免 hover 的高优先级把按下视觉吃掉。
+ */
+.key:not(:disabled):not(:active):not(.key--pressed):hover {
+  background: var(--calc-key-hover);
 }
 
-.key[data-variant='function']:hover:not(:disabled),
-.key[data-variant='operator']:hover:not(:disabled) {
-  background: var(--calc-hover-surface-alt);
+.key[data-variant='function']:not(:disabled):not(:active):not(.key--pressed):hover,
+.key[data-variant='operator']:not(:disabled):not(:active):not(.key--pressed):hover {
+  background: var(--calc-key-hover-alt);
 }
 
-.key[data-variant='equals']:hover:not(:disabled) {
+.key[data-variant='equals']:not(:disabled):not(:active):not(.key--pressed):hover {
   background: var(--calc-accent-hover);
 }
 
-/* 按下反馈 */
-.key:active {
+/* 鼠标按下 与 键盘闪现 共用同一组视觉，保证两者完全一致 */
+.key:not(:disabled):active,
+.key.key--pressed {
+  background: var(--calc-key-active);
   transform: scale(0.97);
-  filter: brightness(0.96);
+  transition-duration: 0.04s;
+}
+
+/* 等号按下保持强调色加深，不变成灰底 */
+.key[data-variant='equals']:not(:disabled):active,
+.key[data-variant='equals'].key--pressed {
+  background: var(--calc-accent-hover);
 }
 
 /* 键盘焦点可见性 */
 .key:focus-visible {
   outline: 2px solid var(--calc-accent);
   outline-offset: -2px;
+}
+
+/* 禁用态（内存键等）：置灰、无阴影、不响应交互 */
+.key:disabled {
+  color: var(--calc-text-disabled);
+  background: var(--calc-surface-alt);
+  cursor: default;
+  box-shadow: none;
+}
+
+/* 尊重系统「减少动态效果」偏好 */
+@media (prefers-reduced-motion: reduce) {
+  .key {
+    transition: none;
+  }
+
+  .key:not(:disabled):active,
+  .key.key--pressed {
+    transform: none;
+  }
 }
 </style>

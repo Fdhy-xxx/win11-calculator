@@ -118,6 +118,11 @@ export function useCalculator() {
    */
   let operandFromUnary = false
 
+  /** 最近一次由物理键盘触发的按键 id，仅供 UI 做按下闪现。 */
+  const activeKeyId = ref(null)
+  /** 闪现复位定时器句柄（内部使用）。 */
+  let flashTimer = null
+
   /**
    * 全量复位内部状态与显示（C 键语义，同时用于错误态下的自动复位）。
    *
@@ -525,6 +530,15 @@ export function useCalculator() {
     if (!keyId) return
     // 阻止 Backspace 后退、'/' 快速查找、Enter 提交表单等浏览器默认行为
     event.preventDefault()
+
+    // 仅键盘触发时置闪现态；鼠标点击靠 CSS :active，不走这里
+    if (flashTimer !== null) clearTimeout(flashTimer)
+    activeKeyId.value = keyId
+    flashTimer = setTimeout(() => {
+      activeKeyId.value = null
+      flashTimer = null
+    }, 140)
+
     press(keyId)
   }
 
@@ -532,8 +546,15 @@ export function useCalculator() {
   // node 侧直接调用 useCalculator() 时 getCurrentInstance() 为 null，跳过以免触发 Vue 生命周期警告
   if (getCurrentInstance() !== null) {
     onMounted(() => window.addEventListener('keydown', handleKeydown))
-    onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
+    onUnmounted(() => {
+      window.removeEventListener('keydown', handleKeydown)
+      if (flashTimer !== null) {
+        clearTimeout(flashTimer)
+        flashTimer = null
+      }
+      activeKeyId.value = null
+    })
   }
 
-  return { expression, value, error, press }
+  return { expression, value, error, press, activeKeyId }
 }

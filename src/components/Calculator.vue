@@ -2,14 +2,16 @@
 import { useCalculator } from '../composables/useCalculator.js'
 import CalcDisplay from './CalcDisplay.vue'
 import CalcKeypad from './CalcKeypad.vue'
+import CalcMemoryBar from './CalcMemoryBar.vue'
 
 /**
  * 计算器整体容器。
  *
- * 负责三块区域的纵向排布，并把 useCalculator 暴露的 4 个契约项接到视图上：
- * expression / value / error 单向流入显示屏，press 接收键盘区上抛的 keyId。
+ * 负责区块的纵向排布，并把 useCalculator 暴露的契约项接到视图上：
+ * expression / value / error 单向流入显示屏，press 接收键盘区上抛的 keyId，
+ * activeKeyId 供键盘敲击时的按下闪现使用。
  */
-const { expression, value, error, press } = useCalculator()
+const { expression, value, error, press, activeKeyId } = useCalculator()
 </script>
 
 <template>
@@ -31,7 +33,8 @@ const { expression, value, error, press } = useCalculator()
       <span class="calculator__title">标准</span>
     </header>
     <CalcDisplay :expression="expression" :value="value" :error="error" />
-    <CalcKeypad @press="press" />
+    <CalcMemoryBar />
+    <CalcKeypad :active-key-id="activeKeyId" @press="press" />
   </div>
 </template>
 
@@ -48,6 +51,9 @@ const { expression, value, error, press } = useCalculator()
   border-radius: var(--calc-radius-card);
   box-shadow: var(--calc-shadow);
   overflow: hidden;
+  /* 计算器工具类应用，整卡禁止文本选中 */
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* Win11 标题栏：与卡片同底，不加底色与分隔线 */
