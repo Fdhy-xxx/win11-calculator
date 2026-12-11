@@ -6,7 +6,7 @@
  *
  * 运算一律走 utils/decimal.js，避免浮点误差直接暴露给用户。
  */
-import { ref } from 'vue'
+import { getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
 import {
   MAX_SIGNIFICANT,
   add,
@@ -14,7 +14,9 @@ import {
   multiply,
   divide,
   formatResult,
+  trimFloatError,
 } from '../utils/decimal.js'
+import { resolveKeyId } from '../utils/keyboardMap.js'
 
 /** 数字键 id → 数字字符。 */
 const DIGITS = {
@@ -41,8 +43,11 @@ const OPERATOR_SYMBOLS = {
 /** 除零错误文案。 */
 const DIVIDE_BY_ZERO_MESSAGE = '除数不能为零'
 
-/** Part 2 才实现的键位，Part 1 阶段为空实现。 */
-const PART_TWO_KEYS = ['percent', 'negate', 'reciprocal', 'square', 'squareRoot']
+/** 平方结果超出双精度可表示范围时的文案。 */
+const OVERFLOW_MESSAGE = '溢出'
+
+/** 对负数开平方等非法数学输入时的文案。 */
+const INVALID_INPUT_MESSAGE = '无效输入'
 
 /**
  * 统计数值文本中的有效数字位数（忽略正负号、小数点与前导零）。
@@ -103,6 +108,15 @@ export function useCalculator() {
   let lastOperator = null
   /** 上一次结算使用的右操作数，供连续等号复用。 */
   let lastOperand = null
+  /**
+   * 当前 value 是否由「单目运算 / 百分比」在挂起运算符下生成。
+   *
+   * 用于区分两种 waitingForOperand === true 的形态：
+   * - `5 + =`：用户没输入新操作数，等号应复用 firstOperand（5 + 5）
+   * - `12 + x² =`：单目已产出 144 作为右操作数，等号应使用 value（12 + 144）
+   * 两者都要求「下一个数字键替换显示」，所以 waitingForOperand 仍置 true。
+   */
+  let operandFromUnary = false
 
   /**
    * 全量复位内部状态与显示（C 键语义，同时用于错误态下的自动复位）。
@@ -118,6 +132,7 @@ export function useCalculator() {
     waitingForOperand = false
     lastOperator = null
     lastOperand = null
+    operandFromUnary = false
   }
 
   /**
@@ -134,6 +149,7 @@ export function useCalculator() {
     lastOperator = null
     lastOperand = null
     waitingForOperand = true
+    operandFromUnary = false
   }
 
   /**
@@ -144,6 +160,9 @@ export function useCalculator() {
    */
   function inputDigit(digit) {
     if (error.value) resetAll()
+
+    // 一旦落笔输入数字，value 就重新变回「用户手打的普通操作数」
+    operandFromUnary = false
 
     if (waitingForOperand) {
       // 结算完毕或错误复位后开始全新输入，历史表达式应清空；
@@ -177,6 +196,9 @@ export function useCalculator() {
    */
   function inputDecimal() {
     if (error.value) resetAll()
+
+    // 同 inputDigit：开始手打小数即视为普通操作数
+    operandFromUnary = false
 
     if (waitingForOperand) {
       // 与 inputDigit 同款语义：仅在无挂起运算符（即结算完毕/错误复位）时清空历史
@@ -217,6 +239,7 @@ export function useCalculator() {
     value.value = '0'
     waitingForOperand = false
     error.value = ''
+    operandFromUnary = false
   }
 
   /**
@@ -240,7 +263,8 @@ export function useCalculator() {
     const symbol = OPERATOR_SYMBOLS[operatorId]
 
     // 连续按运算符：只替换符号，不重复结算，value 保持不变
-    if (pendingOperator !== null && waitingForOperand) {
+    // 若 value 已由单目运算产出（如 12 + x²），它是一个真实右操作数，此时应结算而非替换
+    if (pendingOperator !== null && waitingForOperand && !operandFromUnary) {
       pendingOperator = operatorId
       expression.value = `${formatResult(firstOperand)} ${symbol}`
       return
@@ -269,6 +293,7 @@ export function useCalculator() {
     waitingForOperand = true
     lastOperator = null
     lastOperand = null
+    operandFromUnary = false
     expression.value = `${formatResult(left)} ${symbol}`
   }
 
@@ -286,8 +311,9 @@ export function useCalculator() {
 
     if (pendingOperator !== null) {
       left = firstOperand
-      // 刚按完运算符就按等号：右操作数取左操作数，例如 5 + = → 10
-      right = waitingForOperand ? firstOperand : Number(value.value)
+      // 刚按完运算符就按等号 → 右操作数取左操作数（5 + = → 10）；
+      // 但若显示值已由单目运算/百分比产出（12 + x² =），它是真实右操作数（12 + 144）
+      right = waitingForOperand && !operandFromUnary ? firstOperand : Number(value.value)
     } else if (lastOperator !== null) {
       // 连续等号：以当前显示值作为左操作数，重复上一次运算
       operator = lastOperator
@@ -314,6 +340,128 @@ export function useCalculator() {
     lastOperator = operator
     lastOperand = right
     waitingForOperand = true
+    operandFromUnary = false
+  }
+
+  /**
+   * 把单目运算结果落到显示与表达式上。
+   *
+   * 若当前有挂起的二元运算符，表达式拼成 `${左操作数} ${符号} ${单目形态}`，
+   * 但**不动** firstOperand / pendingOperator，因此随后按等号能正常结算。
+   *
+   * @param {number} result 单目运算结果
+   * @param {string} unaryText 单目形态文本，如 'sqr(12)'、'√(9)'、'1/(4)'
+   * @return {void}
+   */
+  function commitUnaryResult(result, unaryText) {
+    value.value = formatResult(result)
+    expression.value =
+      pendingOperator === null
+        ? unaryText
+        : `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${unaryText}`
+    waitingForOperand = true
+    // 有挂起运算符时，这个 value 就是下一步结算的右操作数
+    operandFromUnary = pendingOperator !== null
+    lastOperator = null
+    lastOperand = null
+  }
+
+  /**
+   * 执行单目运算：1/x、x²、√x。
+   *
+   * @param {'reciprocal'|'square'|'squareRoot'} kind 单目运算类型
+   * @return {void}
+   */
+  function applyUnary(kind) {
+    if (error.value) return
+
+    const current = Number(value.value)
+    const currentText = formatResult(current)
+
+    if (kind === 'reciprocal') {
+      if (current === 0) {
+        enterErrorState(DIVIDE_BY_ZERO_MESSAGE)
+        return
+      }
+      commitUnaryResult(divide(1, current), `1/(${currentText})`)
+      return
+    }
+
+    if (kind === 'square') {
+      const squared = multiply(current, current)
+      if (!Number.isFinite(squared)) {
+        enterErrorState(OVERFLOW_MESSAGE)
+        return
+      }
+      commitUnaryResult(squared, `sqr(${currentText})`)
+      return
+    }
+
+    if (kind === 'squareRoot') {
+      if (current < 0) {
+        enterErrorState(INVALID_INPUT_MESSAGE)
+        return
+      }
+      // 借 decimal.js 的 trimFloatError 收口，避免 √2 之类的浮点尾数误差
+      commitUnaryResult(trimFloatError(Math.sqrt(current)), `√(${currentText})`)
+    }
+  }
+
+  /**
+   * 正负号：翻转当前操作数的符号，保留输入态尾部小数点。
+   *
+   * 两种形态：
+   * - 刚按完运算符（如 `5 +`）→ 翻转待运算的 firstOperand 并重写表达式
+   * - 其余情况 → 直接翻转显示串首位 '-'，不做数值转换（'5.' → '-5.'）
+   *
+   * @return {void}
+   */
+  function toggleSign() {
+    if (error.value) return
+
+    if (pendingOperator !== null && waitingForOperand) {
+      firstOperand = firstOperand === 0 ? 0 : -firstOperand
+      value.value = formatResult(firstOperand)
+      expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]}`
+      return
+    }
+
+    // '0' / '0.' / '0.0' 这类零值取反无意义，保持原样
+    if (Number(value.value) === 0) return
+
+    value.value = value.value.startsWith('-') ? value.value.slice(1) : `-${value.value}`
+  }
+
+  /**
+   * 百分比：按 Windows 标准模式语义区分三种情形。
+   *
+   * - 无挂起运算符：v / 100（50 % → 0.5）
+   * - 挂起 + / −：firstOperand * v / 100（200 + 10 % → 20）
+   * - 挂起 × / ÷：v / 100（200 × 10 % → 0.1）
+   *
+   * @return {void}
+   */
+  function applyPercent() {
+    if (error.value) return
+
+    const current = Number(value.value)
+    const currentText = formatResult(current)
+
+    if (pendingOperator === null) {
+      value.value = formatResult(divide(current, 100))
+      expression.value = `${currentText}%`
+    } else if (pendingOperator === 'add' || pendingOperator === 'subtract') {
+      value.value = formatResult(divide(multiply(firstOperand, current), 100))
+      expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${currentText}%`
+    } else {
+      value.value = formatResult(divide(current, 100))
+      expression.value = `${formatResult(firstOperand)} ${OPERATOR_SYMBOLS[pendingOperator]} ${currentText}%`
+    }
+
+    waitingForOperand = true
+    operandFromUnary = pendingOperator !== null
+    lastOperator = null
+    lastOperand = null
   }
 
   /**
@@ -350,14 +498,41 @@ export function useCalculator() {
       case 'equals':
         pressEquals()
         return
+      case 'reciprocal':
+      case 'square':
+      case 'squareRoot':
+        applyUnary(keyId)
+        return
+      case 'percent':
+        applyPercent()
+        return
+      case 'negate':
+        toggleSign()
+        return
       default:
-        break
+        return
     }
+  }
 
-    if (PART_TWO_KEYS.includes(keyId)) {
-      // TODO(Part 2)：百分比 / 正负号 / 倒数 / 平方 / 开方 在逻辑阶段 Part 2 实现
-      return
-    }
+  /**
+   * 把物理键盘事件接到 press()。
+   *
+   * @param {KeyboardEvent} event 键盘事件
+   * @return {void}
+   */
+  function handleKeydown(event) {
+    const keyId = resolveKeyId(event)
+    if (!keyId) return
+    // 阻止 Backspace 后退、'/' 快速查找、Enter 提交表单等浏览器默认行为
+    event.preventDefault()
+    press(keyId)
+  }
+
+  // 只在组件 setup 上下文里注册全局监听：
+  // node 侧直接调用 useCalculator() 时 getCurrentInstance() 为 null，跳过以免触发 Vue 生命周期警告
+  if (getCurrentInstance() !== null) {
+    onMounted(() => window.addEventListener('keydown', handleKeydown))
+    onUnmounted(() => window.removeEventListener('keydown', handleKeydown))
   }
 
   return { expression, value, error, press }
